@@ -6,76 +6,78 @@
 #include <stdbool.h>
 #include <math.h>
 
-/* hardware platform libraries */
-#include <mbed.h>
+/* SFML — provides sf::Keyboard::isKeyPressed() */
+#include <SFML/Graphics.hpp>
 
 /* asteroids */
 #include "model.h"
 #include "asteroids.h"
 
-/* Joystick 5-way switch
-*/
-typedef enum {JLT = 0, JRT, JUP, JDN, JCR} btnId_t;
-enum position { left,down,right,up,centre };
-DigitalIn joystick[] = {P5_0, P5_1, P5_4, P5_2, P5_3};
-bool jsPrsdAndRlsd(btnId_t b);
-
-/* Definition of Joystick press capture function
- * b is one of JLEFT, JRIGHT, JUP, JDOWN - from enum, 0, 1, 2, 3
- * Returns true if this Joystick pressed then released, false otherwise.
+/* ── Edge-detection helper ────────────────────────────────────────────────────
+ * Mirrors the original jsPrsdAndRlsd() logic, adapted for keyboard:
  *
- * If the value of the button's pin is 0 then the button is being pressed,
- * just remember this in savedState.
- * If the value of the button's pin is 1 then the button is released, so
- * if the savedState of the button is 0, then the result is true, otherwise
- * the result is false. */
-bool jsPrsdAndRlsd(btnId_t b) {
-	bool result = false;
-	uint32_t state;
-	static uint32_t savedState[4] = {1,1,1,1};
-        //initially all 1s: nothing pressed
-	state = joystick[b].read();
-  if ((savedState[b] == 0) && (state == 1)) {
-		result = true;
-	}
-	savedState[b] = state;
-	return result;
+ *   Original hardware: pin reads 0 while held, returns to 1 on release.
+ *   Keyboard:          isKeyPressed() is true while held, false on release.
+ *
+ * Returns true exactly once per press-then-release cycle.
+ * Used for one-shot actions (fire missile) to prevent rapid-fire.
+ *
+ * savedState[] plays the same role as the original static savedState[4]:
+ * it remembers whether the key was pressed on the previous frame.         */
+static bool keyPressedAndReleased(sf::Keyboard::Key key)
+{
+    /* One bool per key code; zero-initialised (no keys pressed) at startup. */
+    static bool savedState[sf::Keyboard::KeyCount] = {};
+
+    bool currentlyPressed = sf::Keyboard::isKeyPressed(key);
+
+    /* True only on the held→released edge (mirrors original: savedState==0 && state==1). */
+    bool result = savedState[key] && !currentlyPressed;
+
+    savedState[key] = currentlyPressed;
+    return result;
 }
 
 bool missile_fired = false;
 
 void controls(void)
 {
-	
-		//missile_fired = true;
-	
-	if (jsPrsdAndRlsd(JUP))
-	{
-		//up was pressed
-		//LEFT MAKES THIS HAPPEN
-		player.v.x = -25.0;
-	}
-	else if (jsPrsdAndRlsd(JRT))
-	{
-		//right was pressed
-		//DOWN MAKES THIS HAPPEN
-		player.v.y = 25.0;
-	}
-	else if (jsPrsdAndRlsd(JLT))
-	{
-		//left was pressed.
-		//RIGHT MAKES THIS HAPPEN
-		player.v.x = 25.0;
-	}
-	else if (jsPrsdAndRlsd(JDN))
-	{
-		//down was pressed
-		//UP MAKES THIS HAPPEN
-		player.v.y = -25.0;
-	}
-	else if (jsPrsdAndRlsd(JCR))
-	{
-		//Pressing centre fires a missile
-		missile_fired = true;
-	}
+    /* ── Directional controls ─────────────────────────────────────────────
+     * Hardware audit mapping — desktop keyboard bridged to original logic:
+     *
+     *   Arrow Left  → JUP logic  → Turn Left   player.v.x = -25.0
+     *   Arrow Down  → JRT logic  →              player.v.y = +25.0
+     *   Arrow Right → JLT logic  → Turn Right  player.v.x = +25.0
+     *   Arrow Up    → JDN logic  → Thrust       player.v.y = -25.0
+     *
+     * Direct polling (no edge detection) so the ship responds continuously
+     * while a key is held, matching expected game feel.                    */
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Left))
+    {
+        /* Arrow Left → JUP: Turn Left */
+        player.v.x = -25.0;
+    }
+    else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Down))
+    {
+        /* Arrow Down → JRT */
+        player.v.y = 25.0;
+    }
+    else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Right))
+    {
+        /* Arrow Right → JLT: Turn Right */
+        player.v.x = 25.0;
+    }
+    else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Up))
+    {
+        /* Arrow Up → JDN: Thrust */
+        player.v.y = -25.0;
+    }
+
+    /* ── Fire missile (edge-detected to prevent rapid-fire) ──────────────
+     * Spacebar → JCR logic: fires one missile per press-then-release cycle.
+     * savedState[] inside keyPressedAndReleased() enforces the debounce.   */
+    if (keyPressedAndReleased(sf::Keyboard::Space))
+    {
+        missile_fired = true;
+    }
 }

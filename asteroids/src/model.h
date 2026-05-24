@@ -1,4 +1,5 @@
 /* Asteroids Model */
+#pragma once
 struct point {
     float x,y;
 };

@@ -2,74 +2,80 @@
     Sample solution for assignment
     Semester 2 -- Small Embedded Systems
     Dr Alun Moon
+    Ported to Linux / SFML
 */
 
-/* C libraries */
-#include <stdlib.h>
-#include <stdint.h>
-#include <stdbool.h>
-#include <math.h>
-#include <string.h>
+#include <SFML/Graphics.hpp>
 
-/* hardware platform libraries */
-#include <display.h>
-#include <mbed.h>
-
-/* Main game elements */
 #include "model.h"
 #include "view.h"
 #include "controller.h"
+#include "asteroids.h"
 
-/* Game state */
-float elapsed_time; 
-int   score;
-int   lives;
-bool gameOver;
-struct ship player;
+/* ── Game state ──────────────────────────────────────────────────────────────
+   Extern declarations for all of these live in asteroids.h so that
+   model.cpp, view.cpp, and controller.cpp can share them.              */
+float elapsed_time = 0.f;
+int   score        = 0;
+int   lives        = 5;
+bool  gameOver     = false;
+bool  paused       = false;
+
+struct ship   player;
 struct shield player_shield;
 
+/* Physics timestep — updated from sf::Clock each frame, then read by
+   physics() in model.cpp via the extern const float Dt declaration in
+   asteroids.h.  Non-const here so this TU can write it; other TUs only
+   read it through the const extern.                                    */
 float Dt = 0.01f;
 
-Ticker model, view, controller;
+/* SFML window at file scope so view.cpp can access it via
+   'extern sf::RenderWindow window;' once that file is ported.          */
+sf::RenderWindow window;
 
-bool paused = true;
-/* The single user button needs to have the PullUp resistor enabled */
-DigitalIn userbutton(P2_10,PullUp);
 int main()
 {
+    window.create(sf::VideoMode(480, 272), "Asteroids");
+    window.setFramerateLimit(60);
 
-    init_DBuffer();
+    /* ── One-time game initialisation ───────────────────────────────────── */
     initialise_missile_list();
-		initialise_asteroid_list();		
-		player = initialise_player();
-		
-	
-    view.attach( draw, 0.025);
-    model.attach( physics, Dt);
-    controller.attach( controls, 0.1);
-    
-    lives = 5;
-		score = 0;		
-    
-    /* Pause to start */
-    //while( userbutton.read() ){ /* remember 1 is not pressed */
-        //paused=true;
-				//score = score + 1;
-        //wait_ms(100);
-    //}
-    paused = false;
-    
-    while(true) {
-				//score = score +1;
-			
-				wait_ms(200);
-        
-        while(lives>0){
-            // possibly do something game related here
-						elapsed_time = elapsed_time + 1;
-						score = elapsed_time;
-            wait_ms(200);
-        }       
-        
+    initialise_asteroid_list();
+    player = initialise_player();
+
+    sf::Clock clock;
+
+    /* ── Main game loop ──────────────────────────────────────────────────── */
+    while (window.isOpen())
+    {
+        /* Events ---------------------------------------------------------- */
+        sf::Event event;
+        while (window.pollEvent(event))
+        {
+            if (event.type == sf::Event::Closed)
+                window.close();
+        }
+
+        /* Delta time ------------------------------------------------------- */
+        Dt = clock.restart().asSeconds();
+        /* Cap at 50 ms: prevents the physics spiral-of-death if the window
+           is dragged, minimised, or the OS steals focus for a long slice.  */
+        if (Dt > 0.05f) Dt = 0.05f;
+
+        /* Update ---------------------------------------------------------- */
+        controls();  /* poll input, update player velocity / missile_fired  */
+        physics();   /* move entities, detect collisions — reads global Dt  */
+
+        if (lives > 0 && !paused && !gameOver)
+        {
+            elapsed_time += Dt;
+            score = static_cast<int>(elapsed_time);
+        }
+
+        /* Render ---------------------------------------------------------- */
+        draw();
     }
+
+    return 0;
 }

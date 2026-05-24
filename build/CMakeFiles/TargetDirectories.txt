@@ -1,0 +1,3 @@
+/home/jake/Documents/asteroids-project/build/CMakeFiles/asteroids.dir
+/home/jake/Documents/asteroids-project/build/CMakeFiles/edit_cache.dir
+/home/jake/Documents/asteroids-project/build/CMakeFiles/rebuild_cache.dir

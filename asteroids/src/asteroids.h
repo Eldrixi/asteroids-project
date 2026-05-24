@@ -16,4 +16,4 @@ extern struct rock *asteroids; /* array of rocks / pointer to linked-list */
 extern struct missile *shots;  /* array of missiles / pointer to linked-list */
 
 
-extern const float Dt; /* Time step for physics, needed for consistent motion */
+extern float Dt; /* Time step for physics, updated each frame from sf::Clock */

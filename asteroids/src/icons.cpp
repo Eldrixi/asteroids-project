@@ -207,30 +207,13 @@ static unsigned char rocket2_bits[] = {
 static unsigned char heart_bits[] = {
    0x36, 0x7f, 0x7f, 0x7f, 0x7f, 0x3e, 0x1c, 0x08 };
 
-extern "C" int bitflip(int);
-
-int p;
-for(p=0 ; p<sizeof(missile_bits);p++) {
-    missile_bits[p] = bitflip(missile_bits[p]);
-}
-for(p=0 ; p<sizeof(ufo2_bits);p++) {
-    ufo2_bits[p] = bitflip(ufo2_bits[p]);
-}
-for(p=0 ; p<sizeof(ufo_bits);p++) {
-    ufo_bits[p] = bitflip(ufo_bits[p]);
-}
-for(p=0 ; p<sizeof(tintin_bits);p++) {
-    tintin_bits[p] = bitflip(tintin_bits[p]);
-}
-for(p=0 ; p<sizeof(rocket2_bits);p++) {
-    rocket2_bits[p] = bitflip(rocket2_bits[p]);
-}
-for(p=0 ; p<sizeof(tintina_bits);p++) {
-    tintina_bits[p] = bitflip(tintina_bits[p]);
-}
-for(p=0 ; p<sizeof(heart_bits);p++) {
-    heart_bits[p] = bitflip(heart_bits[p]);
-}
-
-lcd->drawBitmap(2,200,tintin_bits,tintin_width,tintin_height,RED);
-lcd->drawBitmap(2,200,tintina_bits,tintina_width,tintina_height,WHITE);
+/* init_icons — stub for the SFML build.
+ *
+ * The original mbed version called bitflip() (an mbed library function)
+ * to reverse each bitmap's byte order for the hardware LCD, then rendered
+ * them with lcd->drawBitmap().  Neither bitflip nor lcd exist in the SFML
+ * build, and the byte-flipping was hardware-specific anyway.
+ *
+ * The raw XBM bitmap data above is preserved and can be loaded into
+ * sf::Texture / sf::Sprite when sprite rendering is added.                */
+void init_icons(void) { /* nothing to do in the SFML build */ }

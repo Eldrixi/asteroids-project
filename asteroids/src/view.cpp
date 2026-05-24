@@ -1,194 +1,247 @@
-/* Asteroids view
-*/
+/* Asteroids view — SFML port
+ *
+ * All legacy mbed / Adafruit-GFX rendering has been replaced with SFML
+ * primitives drawn into the global sf::RenderWindow declared in asteroids.cpp.
+ *
+ * Font loading:
+ *   Text is rendered with the font at "assets/font.ttf" (relative to the
+ *   working directory when the binary is run).  If the file is absent the
+ *   font_loaded flag stays false and every text-drawing path is skipped
+ *   silently — the game continues to run without crashing.
+ */
 
-/* C libraries */
-#include <stdlib.h>
-#include <stdint.h>
-#include <stdbool.h>
-#include <math.h>
-#include <string.h>
+#include <SFML/Graphics.hpp>
 
-/* hardware platform libraries */
-#include <display.h>
-#include <mbed.h>
+#include <cstdio>   /* std::snprintf */
 
 #include "asteroids.h"
 #include "model.h"
 #include "utils.h"
 
-Display *graphics = Display::theDisplay();
+/* ── Global SFML window (defined in asteroids.cpp) ──────────────────────── */
+extern sf::RenderWindow window;
 
-const colour_t background = rgb(0,51,102); /* Midnight Blue */
+/* ── Background colour ──────────────────────────────────────────────────── */
+static const sf::Color background(0, 51, 102); /* Midnight Blue */
 
+/* ── Font — loaded once, re-used every frame ─────────────────────────────
+ *
+ *  font_loaded  stays false when "assets/font.ttf" cannot be opened.
+ *  All callers check the flag before constructing sf::Text objects so that
+ *  a missing font file never causes undefined behaviour or a crash.        */
+static sf::Font font;
+static bool     font_loaded = false;
 
-const coordinate_t shape[] = {
-    {10,0}, {-5,5}, {-5,-5}
-};
-
-/* double buffering functions */
-void init_DBuffer(void)
-{   /* initialise the LCD driver to use second frame in buffer */
-    uint16_t *bufferbase = graphics->getFb();
-    uint16_t *nextbuffer = bufferbase+ (480*272);
-    LPC_LCD->UPBASE = (uint32_t)nextbuffer;
+static void ensure_font()
+{
+    static bool tried = false;
+    if (!tried) {
+        tried       = true;
+        font_loaded = font.loadFromFile("assets/font.ttf");
+        /* Intentionally silent on failure: the game is still fully playable
+         * without on-screen text. */
+    }
 }
 
-void swap_DBuffer(void)
-{   /* swaps frames used by the LCD driver and the graphics object */
-    uint16_t *buffer = graphics->getFb();
-    graphics->setFb( (uint16_t*) LPC_LCD->UPBASE);
-    LPC_LCD->UPBASE = (uint32_t)buffer;
-}
 
+/* ── Double-buffer stubs ─────────────────────────────────────────────────
+ *
+ * The hardware implementation manipulated LPC_LCD->UPBASE and a raw
+ * uint16_t* framebuffer.  SFML maintains its own back-buffer; these entry
+ * points are kept so that any external caller that still references them
+ * continues to link, but they have nothing to do.                         */
+void init_DBuffer(void) {}
+void swap_DBuffer(void) {}
+
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * draw_sidebar
+ *
+ * Horizontal separator bar + three text labels across the top of the window.
+ * The bar is always drawn (it needs no font).  The text labels are skipped
+ * gracefully when the font file could not be loaded.
+ * ───────────────────────────────────────────────────────────────────────── */
 void draw_sidebar(int score, float elapsed_time, int lives)
 {
-		//displays the lives remaining at the top left of the screen
-		graphics->setCursor(2,2);
-		graphics->printf("Lives Remaining: %d", lives);
-		//displaus the game title at the top centre of the screen
-		graphics->setCursor(199,2);
-	  graphics->printf("Time Elapsed: %f", elapsed_time);
-		//displays the score at the top right of the screen
-		graphics->setCursor(400,2);
-		graphics->printf("Score: %d", score);
-    //forms a bar seperating the information from the play area
-		graphics->fillRect(0, 10, 480, 1, WHITE);
-	
-		/*draws test values
-		graphics->setCursor(60,90);
-		graphics->printf("Player Position X: %f, ", player.p.x);
-		graphics->printf("Player Position Y: %f, ", player.p.y);
-		graphics->printf("Player Velocity X: %f, ", player.v.x);
-		graphics->printf("Player Velocity Y: %f, ", player.v.y);
-		graphics->printf("Missile fired: %d", missileX);
-		graphics->printf("Asteroid fired: %d", asteroidX);
-		graphics->printf("Prune: %d", pruneX);
-		graphics->printf("Collision: %d", collisionX);
-		graphics->printf("Out of Bounds: %D", outOfBoundsX);*/
-	
+    ensure_font();
+
+    /* Separator bar — replaces graphics->fillRect(0, 10, 480, 1, WHITE) */
+    sf::RectangleShape bar(sf::Vector2f(480.f, 1.f));
+    bar.setPosition(0.f, 10.f);
+    bar.setFillColor(sf::Color::White);
+    window.draw(bar);
+
+    if (!font_loaded) return; /* no font — skip all text, don't crash */
+
+    char buf[64];
+    sf::Text text;
+    text.setFont(font);
+    text.setCharacterSize(10);
+    text.setFillColor(sf::Color::White);
+
+    /* Lives — top left  (mirrors setCursor(2,2) + printf) */
+    std::snprintf(buf, sizeof(buf), "Lives Remaining: %d", lives);
+    text.setString(buf);
+    text.setPosition(2.f, 0.f);
+    window.draw(text);
+
+    /* Time elapsed — top centre  (mirrors setCursor(199,2) + printf) */
+    std::snprintf(buf, sizeof(buf), "Time Elapsed: %.1f", elapsed_time);
+    text.setString(buf);
+    text.setPosition(199.f, 0.f);
+    window.draw(text);
+
+    /* Score — top right  (mirrors setCursor(400,2) + printf) */
+    std::snprintf(buf, sizeof(buf), "Score: %d", score);
+    text.setString(buf);
+    text.setPosition(400.f, 0.f);
+    window.draw(text);
 }
 
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * drawmissiles
+ *
+ * Each missile is a filled red dot of radius 1.
+ * Replaces: graphics->fillCircle(list->p.x, list->p.y, 1, RED)
+ * ───────────────────────────────────────────────────────────────────────── */
 void drawmissiles(struct missile *list)
 {
-	while(list)
-	{
-		if(list){
-		graphics->fillCircle(list->p.x, list->p.y, 1, RED);
-		list = list->next;
-	}
-}
+    while (list)
+    {
+        sf::CircleShape dot(1.f);
+        dot.setFillColor(sf::Color::Red);
+        /* sf::CircleShape origin is the top-left of its bounding box,
+         * so subtract the radius to centre it on the missile position. */
+        dot.setPosition(list->p.x - 1.f, list->p.y - 1.f);
+        window.draw(dot);
+        list = list->next;
+    }
 }
 
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * drawrocks
+ *
+ * Each asteroid is a filled white circle whose radius is rock::size.
+ * Replaces: graphics->fillCircle(list->r.p.x, list->r.p.y, list->r.size, WHITE)
+ * ───────────────────────────────────────────────────────────────────────── */
 void drawrocks(struct asteroids *list)
 {
-	while(list)
-	{
-		graphics->fillCircle(list->r.p.x, list->r.p.y, list->r.size, WHITE);
-		list = list->next;
-	}
+    while (list)
+    {
+        float r = static_cast<float>(list->r.size);
+        sf::CircleShape circle(r);
+        circle.setFillColor(sf::Color::White);
+        circle.setPosition(list->r.p.x - r, list->r.p.y - r);
+        window.draw(circle);
+        list = list->next;
+    }
 }
 
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * drawshield
+ *
+ * An outline (no fill) circle whose stroke colour reflects shield quality:
+ *   quality 3 → green, 2 → yellow, 1 → red, 0 → nothing drawn.
+ *
+ * Replaces: graphics->drawCircle(..., player_shield.colour)
+ * ───────────────────────────────────────────────────────────────────────── */
 void drawshield(shield player_shield)
 {
-	//If statements set the colour of the shield based on its quality
-	if(player_shield.quality == 3)
-	{
-		//A quality of 3 produces a green shield
-		player_shield.colour = GREEN;
-		graphics->drawCircle(player_shield.s.x, player_shield.s.y, player_shield.size, player_shield.colour);
-	}
-	else if(player_shield.quality == 2)
-	{
-		//A quality of 2 produces a yellow shield
-		player_shield.colour = YELLOW;
-		graphics->drawCircle(player_shield.s.x, player_shield.s.y, player_shield.size, player_shield.colour);
-	}
-	else if(player_shield.quality == 1)
-	{
-		//A quality of 1 produces a red shield
-		player_shield.colour = RED;
-		graphics->drawCircle(player_shield.s.x, player_shield.s.y, player_shield.size, player_shield.colour);
-	}
-	else if(player_shield.quality == 0)
-	{
-		//A quality of zero produces no shield
-	}
+    if (player_shield.quality == 0) return; /* shield depleted — nothing to draw */
+
+    sf::Color colour;
+    switch (player_shield.quality)
+    {
+        case 3:  colour = sf::Color::Green;  break;
+        case 2:  colour = sf::Color::Yellow; break;
+        case 1:  colour = sf::Color::Red;    break;
+        default: return; /* unrecognised quality — skip silently */
+    }
+
+    float r = static_cast<float>(player_shield.size);
+    sf::CircleShape ring(r);
+    ring.setFillColor(sf::Color::Transparent); /* outline only */
+    ring.setOutlineColor(colour);
+    ring.setOutlineThickness(1.f);
+    ring.setPosition(player_shield.s.x - r, player_shield.s.y - r);
+    window.draw(ring);
 }
 
 
+/* ─────────────────────────────────────────────────────────────────────────
+ * drawship
+ *
+ * The ship is a filled+outlined white triangle.
+ *   apex  = player.p            (nose)
+ *   left  = (player.p.x - 5, player.p.y + 15)
+ *   right = (player.p.x + 5, player.p.y + 15)
+ *
+ * Replaces: graphics->drawTriangle(...) + graphics->fillTriangle(...)
+ * ───────────────────────────────────────────────────────────────────────── */
 void drawship(ship player)
 {
-	
-	/*float heading = radians(1);
-	
-	float x0, x2, newX0, newX1, newX2;
-	float y0, y2, newY0, newY1, newY2;
-	float originPointY, originPointX;
-	float cosine = cos(heading);
-	float sine = sin(heading);*/
-	
-	player.p0.x = player.p.x - 5;	
-	player.p2.x = player.p.x + 5;
-	
-	player.p0.y = player.p.y + 15;
-	player.p2.y = player.p.y + 15;
-	/*
-	//facing up/down
-	//originPointY = (player.p.y - y0)/2;
-	
-	//facing right/left
-	//originPointX = (player.p.x - x0)/2;
-	
-	originPointX = (x0 + player.p.x + x2) /3;
-	originPointY = (y0 + player.p.y + y2) /3;
-	
-	newX0 = ((x0 - originPointX) * cosine) - ((y0 - originPointY) * sine +originPointX);
-	//newX1 = (player.p.x - originPointX) * cosine - (player.p.y - originPointY) * sine +originPointX;
-	newX2 = ((x2 - originPointX) * cosine) - ((y2 - originPointY) * sine +originPointX);
-	
-	x0 = newX0;
-	//player.p.x = newX1;
-	x2 = newX2;
-	
-	
-	newY0 = ((x0 - originPointX) * cosine) - ((y0 - originPointY) * sine +originPointY);
-	//newY1 = (player.p.y - originPointX) * cosine - (player.p.y - originPointY) * sine +originPointY;
-	newY2 = ((x2 - originPointX) * cosine) - ((y2 - originPointY) * sine +originPointY);
-	
-	y0 = newY0;
-	//player.p.y = newY1;
-	y2 = newY2;
-	
-	*/
-	
-	graphics->drawTriangle(player.p0.x, player.p0.y, player.p.x, player.p.y, player.p2.x, player.p2.y, WHITE);
-	graphics->fillTriangle(player.p0.x, player.p0.y, player.p.x, player.p.y, player.p2.x, player.p2.y, WHITE);
-	
+    /* Base corners match the original calculations:
+     *   player.p0.x = player.p.x - 5;   player.p0.y = player.p.y + 15;
+     *   player.p2.x = player.p.x + 5;   player.p2.y = player.p.y + 15;  */
+    const float p0x = player.p.x - 5.f,  p0y = player.p.y + 15.f;
+    const float px  = player.p.x,         py  = player.p.y;
+    const float p2x = player.p.x + 5.f,  p2y = player.p.y + 15.f;
+
+    sf::ConvexShape tri;
+    tri.setPointCount(3);
+    tri.setPoint(0, sf::Vector2f(p0x, p0y)); /* bottom-left  */
+    tri.setPoint(1, sf::Vector2f(px,  py )); /* apex / nose  */
+    tri.setPoint(2, sf::Vector2f(p2x, p2y)); /* bottom-right */
+    tri.setFillColor(sf::Color::White);
+    tri.setOutlineColor(sf::Color::White);
+    tri.setOutlineThickness(1.f);
+    window.draw(tri);
 }
 
 
+/* ─────────────────────────────────────────────────────────────────────────
+ * draw  — master render function, called once per frame from main()
+ *
+ * window.clear()   replaces graphics->fillScreen(background)
+ * window.display() replaces swap_DBuffer()
+ * ───────────────────────────────────────────────────────────────────────── */
 void draw(void)
 {
-    graphics->fillScreen(background);
-		
-		if (gameOver < 1)
-		{
-			draw_sidebar(score, elapsed_time, lives);
-			drawmissiles(active);
-			drawrocks(active_asteroid);
-			drawshield(player_shield);
-			drawship(player);
+    window.clear(background);
 
-		}
-		else if(paused)
-		{
-			graphics->setCursor(240, 140);
-			graphics->printf("Paused");
-		}
-    else if(gameOver == 1)
-		{
-			graphics->setCursor(210, 120);
-			graphics->printf("Game Over");
-		}
-    swap_DBuffer();
+    if (!gameOver)
+    {
+        draw_sidebar(score, elapsed_time, lives);
+        drawmissiles(active);
+        drawrocks(active_asteroid);
+        drawshield(player_shield);
+        drawship(player);
+    }
+    else if (paused)
+    {
+        ensure_font();
+        if (font_loaded)
+        {
+            sf::Text text("Paused", font, 16);
+            text.setFillColor(sf::Color::White);
+            text.setPosition(240.f, 140.f);
+            window.draw(text);
+        }
+    }
+    else /* gameOver && !paused */
+    {
+        ensure_font();
+        if (font_loaded)
+        {
+            sf::Text text("Game Over", font, 16);
+            text.setFillColor(sf::Color::White);
+            text.setPosition(210.f, 120.f);
+            window.draw(text);
+        }
+    }
+
+    window.display(); /* swap back-buffer → screen; replaces swap_DBuffer() */
 }

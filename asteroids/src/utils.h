@@ -1,20 +1,33 @@
 /* utility functions */
+#pragma once
+
+#include <SFML/Graphics.hpp>
+
+/* Colour type — backed by sf::Color for SFML rendering */
+using colour_t = sf::Color;
+
+/* Convenience wrapper: existing call sites rgb(r,g,b) keep compiling unchanged.
+   Values are already in the 0–255 range that sf::Color expects, so no
+   RGB565 bit-packing is performed. */
+inline sf::Color rgb(sf::Uint8 r, sf::Uint8 g, sf::Uint8 b)
+{
+    return sf::Color(r, g, b);
+}
+
+/* Named colour constants.
+   C++17 inline variables — a single definition is shared across all
+   translation units that include this header. */
+inline const sf::Color WHITE  = sf::Color::White;
+inline const sf::Color BLACK  = sf::Color::Black;
+inline const sf::Color RED    = sf::Color::Red;
+inline const sf::Color GREEN  = sf::Color::Green;
+inline const sf::Color BLUE   = sf::Color::Blue;
+inline const sf::Color YELLOW = sf::Color::Yellow;
 
 /* some numerical helper functions */
 float norm(float value, float min, float max);
 float lerp(float min, float max, float value);
 float map(float value, float lower, float upper, float min, float max);
-
-/* make a 16bit colour */
-typedef uint16_t colour_t;
-/* macro to make colour value from r g b values in the range 0...255 
-    see https://en.wikipedia.org/wiki/List_of_colors_(compact)
-        https://en.wikipedia.org/wiki/List_of_Crayola_colored_pencil_colors
-        https://en.wikipedia.org/wiki/List_of_Crayola_crayon_colors
-        For lists of R G B values you might want to use
-    I'm using a macro here as the compiler might well convert it into a constant at compile time
-*/
-#define rgb(r,g,b) ((uint16_t)(31 * r /255)<<11 | (uint16_t)(63 * g /255)<<5 | (uint16_t)(31 * b /255))
 
 int randrange(int from, int to);
 
