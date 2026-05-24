@@ -30,6 +30,10 @@ struct shield player_shield;
    read it through the const extern.                                    */
 float Dt = 0.01f;
 
+/* Seconds of post-hit spawn protection remaining.  Set to 2.0 after any
+ * collision event; physics() ignores ship_collision() while > 0.          */
+float invulnerable_timer = 0.0f;
+
 /* SFML window at file scope so view.cpp can access it via
    'extern sf::RenderWindow window;' once that file is ported.          */
 sf::RenderWindow window;

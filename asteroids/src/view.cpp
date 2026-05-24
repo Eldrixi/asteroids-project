@@ -174,30 +174,38 @@ void drawshield(shield player_shield)
 /* ─────────────────────────────────────────────────────────────────────────
  * drawship
  *
- * The ship is a filled+outlined white triangle.
- *   apex  = player.p            (nose)
- *   left  = (player.p.x - 5, player.p.y + 15)
- *   right = (player.p.x + 5, player.p.y + 15)
+ * The ship is a filled+outlined white triangle, rotated to match
+ * player.heading (stored in radians; converted to degrees for SFML).
  *
- * Replaces: graphics->drawTriangle(...) + graphics->fillTriangle(...)
+ * Local-space definition — centroid at (0, 0):
+ *   nose  (apex)   : ( 0, -10)   ← points "up" when heading = 0
+ *   left  base     : (-5,  +5)
+ *   right base     : (+5,  +5)
+ *
+ * player.p is the world-space centre (coincides with the collision point).
+ * SFML rotates the shape around its origin (0,0 in local space = centroid)
+ * and then places that origin at player.p — so the whole triangle spins
+ * correctly around its geometric centre.
  * ───────────────────────────────────────────────────────────────────────── */
 void drawship(ship player)
 {
-    /* Base corners match the original calculations:
-     *   player.p0.x = player.p.x - 5;   player.p0.y = player.p.y + 15;
-     *   player.p2.x = player.p.x + 5;   player.p2.y = player.p.y + 15;  */
-    const float p0x = player.p.x - 5.f,  p0y = player.p.y + 15.f;
-    const float px  = player.p.x,         py  = player.p.y;
-    const float p2x = player.p.x + 5.f,  p2y = player.p.y + 15.f;
+    static const float RAD_TO_DEG = 180.0f / 3.14159265f;
 
     sf::ConvexShape tri;
     tri.setPointCount(3);
-    tri.setPoint(0, sf::Vector2f(p0x, p0y)); /* bottom-left  */
-    tri.setPoint(1, sf::Vector2f(px,  py )); /* apex / nose  */
-    tri.setPoint(2, sf::Vector2f(p2x, p2y)); /* bottom-right */
+    tri.setPoint(0, sf::Vector2f(-5.f,  5.f));  /* left  base */
+    tri.setPoint(1, sf::Vector2f( 0.f, -10.f)); /* nose (apex) */
+    tri.setPoint(2, sf::Vector2f( 5.f,  5.f));  /* right base */
     tri.setFillColor(sf::Color::White);
     tri.setOutlineColor(sf::Color::White);
     tri.setOutlineThickness(1.f);
+
+    /* Origin = centroid (0,0 in local space) — rotation pivots here. */
+    tri.setOrigin(0.f, 0.f);
+    tri.setPosition(player.p.x, player.p.y);
+    /* SFML rotation is clockwise-positive, matching our heading convention. */
+    tri.setRotation(player.heading * RAD_TO_DEG);
+
     window.draw(tri);
 }
 

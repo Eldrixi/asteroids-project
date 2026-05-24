@@ -40,44 +40,49 @@ static bool keyPressedAndReleased(sf::Keyboard::Key key)
 
 bool missile_fired = false;
 
+/* ── Physics constants ────────────────────────────────────────────────────
+ * ROTATION_SPEED  radians/second for continuous heading adjustment.
+ * THRUST          pixels/second² of forward acceleration while Up is held. */
+static const float ROTATION_SPEED = 2.5f;   /* ≈ 143 °/s  */
+static const float THRUST         = 150.0f;  /* px / s²    */
+
 void controls(void)
 {
-    /* ── Directional controls ─────────────────────────────────────────────
-     * Hardware audit mapping — desktop keyboard bridged to original logic:
-     *
-     *   Arrow Left  → JUP logic  → Turn Left   player.v.x = -25.0
-     *   Arrow Down  → JRT logic  →              player.v.y = +25.0
-     *   Arrow Right → JLT logic  → Turn Right  player.v.x = +25.0
-     *   Arrow Up    → JDN logic  → Thrust       player.v.y = -25.0
-     *
-     * Direct polling (no edge detection) so the ship responds continuously
-     * while a key is held, matching expected game feel.                    */
+    /* ── Rotation — Left / Right smoothly spin the ship ──────────────────
+     * heading=0 → nose pointing up (−Y).  Positive heading is clockwise.
+     * Both keys can be checked independently (no else-if) so rotating and
+     * thrusting at the same time works naturally.
+     * Dt is the per-frame timestep (extern float from asteroids.h).       */
     if (sf::Keyboard::isKeyPressed(sf::Keyboard::Left))
+        player.heading -= ROTATION_SPEED * Dt;
+
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Right))
+        player.heading += ROTATION_SPEED * Dt;
+
+    /* ── Thrust — Up arrow adds velocity in the direction the nose points ─
+     * heading=0 → sin(0)=0, −cos(0)=−1 → thrust straight up (−Y). ✓
+     * Velocity accumulates across frames; friction in move_ship() ensures
+     * it decays naturally when the engine is off.                          */
+    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Up))
     {
-        /* Arrow Left → JUP: Turn Left */
-        player.v.x = -25.0;
+        player.v.x += sinf(player.heading) * THRUST * Dt;
+        player.v.y -= cosf(player.heading) * THRUST * Dt;
     }
-    else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Down))
+
+    /* ── Hyperspace — Down arrow teleports the ship to a random location ──
+     * Classic Asteroids mechanic: instant warp to a random screen position.
+     * Edge-detected so one press = one jump (no continuous triggering).
+     * Risk: you may reappear inside an asteroid — same as the original.   */
+    if (keyPressedAndReleased(sf::Keyboard::Down))
     {
-        /* Arrow Down → JRT */
-        player.v.y = 25.0;
-    }
-    else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Right))
-    {
-        /* Arrow Right → JLT: Turn Right */
-        player.v.x = 25.0;
-    }
-    else if (sf::Keyboard::isKeyPressed(sf::Keyboard::Up))
-    {
-        /* Arrow Up → JDN: Thrust */
-        player.v.y = -25.0;
+        player.p.x = 30.0f  + static_cast<float>(rand() % 420);
+        player.p.y = 20.0f  + static_cast<float>(rand() % 236);
+        /* Velocity is intentionally preserved so momentum carries through
+         * the jump, matching the 1979 cabinet behaviour.                  */
     }
 
     /* ── Fire missile (edge-detected to prevent rapid-fire) ──────────────
-     * Spacebar → JCR logic: fires one missile per press-then-release cycle.
-     * savedState[] inside keyPressedAndReleased() enforces the debounce.   */
+     * Spacebar fires one missile per press-then-release cycle.            */
     if (keyPressedAndReleased(sf::Keyboard::Space))
-    {
         missile_fired = true;
-    }
 }

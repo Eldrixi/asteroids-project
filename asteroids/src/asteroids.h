@@ -17,3 +17,8 @@ extern struct missile *shots;  /* array of missiles / pointer to linked-list */
 
 
 extern float Dt; /* Time step for physics, updated each frame from sf::Clock */
+
+/* Invulnerability timer — counts down after each hit/respawn so a single
+ * asteroid overlap cannot drain multiple lives in consecutive frames.
+ * Defined in asteroids.cpp; read/written by physics() in model.cpp.       */
+extern float invulnerable_timer;
